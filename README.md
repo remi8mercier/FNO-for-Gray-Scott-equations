@@ -1,87 +1,53 @@
-# **JiT-FNO: Jump-to-Image Fourier Neural Operator for Gray-Scott Reaction-Diffusion**
+# **FNO: Temporal Snapshot Training for Gray-Scott Reaction-Diffusion**
 
-This project implements a high-performance Fourier Neural Operator (FNO) designed to predict the long-term evolution of the Gray-Scott Reaction-Diffusion system.
+This is a small exploratory project using **Fourier Neural Operators (FNO)** to predict the final patterns of the Gray-Scott Reaction-Diffusion system. The primary goal is to evaluate how incorporating a temporal component $t$ can serve as a powerful form of data augmentation for training neural operators on physical systems.
 
-Unlike traditional autoregressive models that suffer from cumulative error drift, this repository utilizes a Jump-to-Image Transformation (JiT) with Velocity Mapping. This allows the model to predict the final steady-state or complex pattern of the PDE from any intermediate time-step in a single "one-shot" forward pass.
+## **🚀 Key Concept: Data Augmentation via Snapshots**
 
-## **🚀 Key Features**
+In standard PDE modeling, a dataset often consists of fixed pairs $(x_{initial}, x_{final})$. This project uses a **Time Component ($t$)** as an input channel to solve the mapping:
 
-- **Neural Operator Architecture:** Uses 2D Spectral Convolutions to learn mappings between infinite-dimensional functional spaces, ensuring resolution independence.
+$$f_{\theta}(x_t, t) \approx x_{final}$$
 
-- **JiT-Velocity Mapping:** Implements the "Jump-to-Image" principle. Instead of learning $x_t \to x_{t+1}$, the model learns the velocity field pointing towards the target $x_1$.
-
-- **Spectral Dropout:** A specialized regularization technique that randomly masks Fourier modes during training to prevent the model from "memorizing" specific training spectral signatures.
-
-- **Physics-Informed Weighting:** Uses a stabilized weighting function $w(t) = (1-t)^2$ to cancel singularities in velocity space and focus the model on meaningful structural formation.
-
-- **Trajectory Management:** Includes a robust data manager for generating, compressing, and persisting PDE trajectories (NumPy .npz format).
+By treating every intermediate frame of a simulation as a valid starting point, we effectively multiply the training data. Instead of one sample per simulation, the model learns the formation process from dozens of snapshots, making it much more robust and efficient even with a limited number of raw simulation trajectories.
 
 ## **🧪 The Physics: Gray-Scott Equations**
 
-The system models the reaction and diffusion of two chemical species, $U$ and $V$:
+The model is trained on the reaction and diffusion of two chemical species, $U$ and $V$:
 
 $$\frac{\partial u}{\partial t} = D_u \nabla^2 u - uv^2 + F(1-u)$$
 
 $$\frac{\partial v}{\partial t} = D_v \nabla^2 v + uv^2 - (F+k)v$$
 
-Where:
-
-$D_u, D_v$ are diffusion rates.
-
-$F$ is the feed rate.
-
-$k$ is the kill rate.
-
-## **🧠 Model Architecture**
-
-### **Fourier Neural Operator (FNO2d)**
-
-The backbone is an FNO that processes input in the frequency domain. By using the Fast Fourier Transform (FFT), the model captures global spatial correlations that standard CNNs miss, making it ideal for diffusion patterns.
-
-### **The JiT Objective**
-
-We train the model to find the velocity $v$ such that:
-
-
-$$v = \frac{x_1 - x_t}{1 - t}$$
-
-To ensure stability, we apply a specific weighting to the loss:
-
-
-$$\mathcal{L} = (1-t)^2 \| v_{pred} - v_{target} \|^2$$
-
-
-This weighting is mathematically equivalent to performing MSE directly in the image space, providing the stability of the Jump-to-Image Transformation while utilizing the benefits of flow-based training.
+Where $D_u, D_v$ are diffusion rates, $F$ is the feed rate, and $k$ is the kill rate.
 
 ## **📁 Project Structure**
 
-- **data_manager.py:** Handles simulation of Gray-Scott trajectories and disk persistence.
+Based on the repository organization:
 
-- **fno_training_pipeline.ipynb:** Interactive Jupyter environment for training and visualization.
+* **`fno_model.ipynb`**: The main notebook containing the FNO model definitions, training loops, and statistical evaluations.
+* **`generate_data.py`**: A numerical solver used to generate the Gray-Scott trajectories and save them as `.npz` files.
+* **`model_io.py`**: A utility script for saving and loading model checkpoints. It saves normalizer states as raw tensors to avoid pickling errors in interactive sessions.
 
-- **.npz files:** Compressed dataset containing simulated PDE evolutions. Not included in the repo, but can be generated with `data_manager`.
+## **🧠 Models and Evaluation**
+
+### **Standard vs. Lean Model**
+
+We implemented two versions of the architecture:
+
+1. **Standard FNO:** Includes regularization like spectral dropout and normalization to stabilize learning across complex chemical gradients.
+2. **Lean FNO:** A stripped-down version with less regularization.
+*Observation:* In our tests, the **lean model performed slightly worse**, suggesting that a degree of regularization is necessary to generalize across different initial blob configurations.
+
+### **Temporal Error Stats**
+
+The project includes an evaluation suite that checks the **Relative L2 Error** at different starting timestamps $t$. This allows us to verify that the model correctly "refines" its prediction as the input state $x_t$ moves closer to the final pattern ($t \to 1$).
 
 ## **🛠 Usage**
 
-1. **Generate Data**
+1. **Generate Data**: Run `generate_data.py` to create the simulation trajectories.
+2. **Training**: Use `fno_model.ipynb` to train the FNO using the snapshot sampling logic.
+3. **Save/Load**: The notebook utilizes `model_io.py` to ensure normalizer means and standard deviations are persisted correctly along with the weights.
 
-Run the data manager file to create your training, validation, and test sets.
+---
 
-2. **Train the Model**
-
-Open the notebook and initialize the FNO2d. The training loop uses a stochastic sampling of time-steps $t$ across the trajectories to ensure the model generalizes across the entire evolution path.
-
-3. **Inference**
-
-To predict the 800-step evolution from an initial state:
-
-```
-pred_final = model(x_initial, t=0)
-```
-
-
-## **📊 Results**
-
-The model successfully generalizes to unseen initial blob configurations, producing the characteristic "labyrinth" and "fingerprint" patterns of the Gray-Scott system without the need for iterative numerical solvers.
-
-Note: This project was developed as an exploration of Neural Operators and flow-matching techniques for solving complex non-linear PDEs.
+*Note: This project was developed as a small side-project about Neural Operators.*
